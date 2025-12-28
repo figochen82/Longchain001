@@ -16,10 +16,29 @@
 
 ## 配置远程仓库并推送代码
 
-在项目根目录打开终端，执行以下命令：
+在项目根目录打开终端，执行以下命令（**注意：请根据实际情况选择命令格式**）：
+
+### 重要提示：
+您的Git已安装在 `C:\Program Files\Git\cmd\git.exe`，但未配置环境变量。因此有两种方式执行Git命令：
+
+#### 方式一：使用完整Git路径（推荐，无需配置环境变量）
+```bash
+"C:\Program Files\Git\cmd\git.exe" remote add origin https://github.com/your-username/Longchain001.git
+```
+
+#### 方式二：临时添加Git到环境变量（每次终端会话需要重新执行）
+```bash
+SET PATH=%PATH%;C:\Program Files\Git\cmd
+git remote add origin https://github.com/your-username/Longchain001.git
+```
 
 ### 1. 关联本地仓库与远程GitHub仓库
 ```bash
+# 使用完整路径
+"C:\Program Files\Git\cmd\git.exe" remote add origin https://github.com/your-username/Longchain001.git
+
+# 或者临时添加环境变量后使用
+SET PATH=%PATH%;C:\Program Files\Git\cmd
 git remote add origin https://github.com/your-username/Longchain001.git
 ```
 
@@ -27,6 +46,10 @@ git remote add origin https://github.com/your-username/Longchain001.git
 
 ### 2. 验证远程仓库配置
 ```bash
+# 使用完整路径
+"C:\Program Files\Git\cmd\git.exe" remote -v
+
+# 或者临时添加环境变量后使用
 git remote -v
 ```
 
@@ -38,6 +61,10 @@ origin  https://github.com/your-username/Longchain001.git (push)
 
 ### 3. 推送本地代码到GitHub
 ```bash
+# 使用完整路径
+"C:\Program Files\Git\cmd\git.exe" push -u origin master
+
+# 或者临时添加环境变量后使用
 git push -u origin master
 ```
 
@@ -58,8 +85,23 @@ git push -u origin master
 
 ## 后续操作
 
-- **推送新提交**：在本地进行修改并提交后，只需执行 `git push` 即可将更改推送到GitHub
-- **拉取更新**：如果有其他人修改了GitHub上的代码，执行 `git pull` 即可将远程更改拉取到本地
+- **推送新提交**：在本地进行修改并提交后，只需执行以下命令即可将更改推送到GitHub：
+  ```bash
+  # 使用完整路径
+  "C:\Program Files\Git\cmd\git.exe" push
+  
+  # 或者临时添加环境变量后使用
+  git push
+  ```
+
+- **拉取更新**：如果有其他人修改了GitHub上的代码，执行以下命令即可将远程更改拉取到本地：
+  ```bash
+  # 使用完整路径
+  "C:\Program Files\Git\cmd\git.exe" pull
+  
+  # 或者临时添加环境变量后使用
+  git pull
+  ```
 
 ## 常见问题
 
@@ -67,6 +109,11 @@ git push -u origin master
 如果在创建GitHub仓库时勾选了"Initialize this repository with a README"或其他选项，推送可能会失败。这时需要先将远程仓库的内容合并到本地：
 
 ```bash
+# 使用完整路径
+"C:\Program Files\Git\cmd\git.exe" pull --rebase origin master
+"C:\Program Files\Git\cmd\git.exe" push -u origin master
+
+# 或者临时添加环境变量后使用
 git pull --rebase origin master
 git push -u origin master
 ```
@@ -78,9 +125,26 @@ git push -u origin master
 如果遇到网络连接问题，请检查您的网络设置或尝试使用SSH协议替代HTTPS：
 
 ```bash
+# 使用完整路径
+"C:\Program Files\Git\cmd\git.exe" remote remove origin
+"C:\Program Files\Git\cmd\git.exe" remote add origin git@github.com:your-username/Longchain001.git
+"C:\Program Files\Git\cmd\git.exe" push -u origin master
+
+# 或者临时添加环境变量后使用
 git remote remove origin
 git remote add origin git@github.com:your-username/Longchain001.git
 git push -u origin master
 ```
 
 使用SSH需要先配置SSH密钥，详情请参考 [GitHub SSH配置指南](https://docs.github.com/en/authentication/connecting-to-github-with-ssh)。
+
+## 永久配置Git环境变量（可选）
+
+如果您希望每次都能直接使用 `git` 命令而无需输入完整路径，可以将Git添加到系统环境变量中：
+
+1. 右键点击 "此电脑" → "属性"
+2. 点击 "高级系统设置" → "环境变量"
+3. 在 "系统变量" 中找到 "Path"，点击 "编辑"
+4. 点击 "新建"，添加路径 `C:\Program Files\Git\cmd`
+5. 点击 "确定" 保存所有更改
+6. 重新打开终端，即可直接使用 `git` 命令
