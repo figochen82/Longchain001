@@ -1,0 +1,10 @@
+langchain
+langchain-community
+requests
+pydantic
+python-dotenv
+langchain-openai
+openai
+python-dotenv
+requests
+pydantic
