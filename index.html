@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图片解析到文字</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            background-color: #f4f4f4;
+            color: #333;
+        }
+        
+        .main-container {
+            max-width: 1200px;
+            margin: 20px auto;
+            display: flex;
+            gap: 20px;
+        }
+        
+        .sidebar {
+            width: 300px;
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            padding: 20px;
+            flex-shrink: 0;
+        }
+        
+        .container {
+            flex: 1;
+            background-color: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            padding: 20px;
+        }
+        
+        .recent-systems {
+            margin-bottom: 20px;
+        }
+        
+        .recent-systems h3 {
+            margin-bottom: 10px;
+            color: #2c3e50;
+            font-size: 16px;
+        }
+        
+        .system-item {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-size: 14px;
+            background-color: #f9f9f9;
+        }
+        
+        .system-item:hover {
+            background-color: #f0f8ff;
+            border-color: #3498db;
+        }
+        
+        .system-item.active {
+            background-color: #3498db;
+            color: white;
+            border-color: #3498db;
+        }
+        
+        .system-item small {
+            display: block;
+            color: #666;
+            margin-top: 5px;
+            font-size: 12px;
+        }
+        
+        .system-item.active small {
+            color: rgba(255, 255, 255, 0.8);
+        }
+        
+        h1 {
+            text-align: center;
+            margin-bottom: 20px;
+            color: #2c3e50;
+        }
+        
+        .upload-section {
+            margin-bottom: 20px;
+        }
+        
+        .upload-area {
+            border: 2px dashed #3498db;
+            border-radius: 8px;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .upload-area:hover {
+            background-color: #f0f8ff;
+        }
+        
+        .upload-area.dragover {
+            background-color: #e6f3ff;
+            border-color: #2980b9;
+        }
+        
+        #fileInput {
+            display: none;
+        }
+        
+        .preview {
+            margin-top: 15px;
+            max-width: 100%;
+            display: none;
+        }
+        
+        .preview img {
+            max-width: 100%;
+            border-radius: 4px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+        }
+        
+        .question-section {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        
+        textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            resize: vertical;
+            min-height: 100px;
+            font-size: 14px;
+        }
+        
+        .button-group {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        
+        button {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            font-size: 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+        
+        button:hover {
+            background-color: #2980b9;
+        }
+        
+        button:disabled {
+            background-color: #bdc3c7;
+            cursor: not-allowed;
+        }
+        
+        .result-section {
+            margin-top: 20px;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 4px;
+            border: 1px solid #e9ecef;
+        }
+        
+        .result-title {
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #495057;
+        }
+        
+        #result {
+            white-space: pre-wrap;
+            word-wrap: break-word;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 20px 0;
+        }
+        
+        .loading::after {
+            content: "";
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #3498db;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-left: 10px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        /* 模式选择样式 */
+        .mode-selection {
+            margin-bottom: 20px;
+        }
+        
+        .mode-buttons {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .mode-btn {
+            padding: 8px 16px;
+            font-size: 14px;
+            border: 1px solid #3498db;
+            background-color: white;
+            color: #3498db;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .mode-btn:hover {
+            background-color: #f0f8ff;
+        }
+        
+        .mode-btn.active {
+            background-color: #3498db;
+            color: white;
+        }
+        
+        /* AI背景设置样式 */
+        .ai-background-section {
+            margin-bottom: 20px;
+        }
+        
+        .ai-background-section textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            resize: vertical;
+            min-height: 80px;
+            font-size: 14px;
+        }
+        
+        /* 上传区域隐藏/显示过渡 */
+        .upload-section {
+            transition: opacity 0.3s ease, height 0.3s ease;
+            overflow: hidden;
+        }
+        
+        .upload-section.hidden {
+            opacity: 0;
+            height: 0;
+            margin-bottom: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <!-- 侧边栏 - 最近使用的system设置 -->
+        <div class="sidebar">
+            <div class="recent-systems">
+                <h3>最近使用的AI背景</h3>
+                <div id="recentSystemsList">
+                    <p style="color: #999; font-style: italic;">加载中...</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 主内容区 -->
+        <div class="container">
+            <h1>AI问答助手</h1>
+        
+        <!-- 模式选择 -->
+        <div class="mode-selection">
+            <label style="margin-bottom: 10px; display: block;">选择提问模式：</label>
+            <div class="mode-buttons">
+                <button class="mode-btn active" data-mode="text">文字直接提问</button>
+                <button class="mode-btn" data-mode="image">上传图片后提问</button>
+            </div>
+        </div>
+        
+        <!-- 图片上传区域 -->
+        <div class="upload-section" id="uploadSection">
+            <div class="upload-area" id="uploadArea">
+                <input type="file" id="fileInput" accept="image/*">
+                <p>点击或拖拽图片到此处上传</p>
+                <p style="font-size: 12px; color: #666;">支持JPG、PNG、WEBP等格式</p>
+            </div>
+            <div class="preview" id="preview"></div>
+        </div>
+        
+        <!-- AI背景设置 -->
+        <div class="ai-background-section">
+            <label for="aiBackground">AI背景设置（默认：IT系统工程师）：</label>
+            <textarea id="aiBackground" placeholder="例如：你是一名IT系统工程师，擅长解决各种技术问题...">你是一名IT系统工程师，擅长解决各种技术问题</textarea>
+        </div>
+        
+        <div class="question-section">
+            <label for="question" id="questionLabel">请输入问题：</label>
+            <textarea id="question" placeholder="例如：你好，今天天气怎么样？"></textarea>
+        </div>
+        
+        <div class="button-group">
+            <button id="submitBtn">提交分析</button>
+        </div>
+        
+        <div class="loading" id="loading">处理中</div>
+        
+        <div class="result-section">
+            <div class="result-title">分析结果：</div>
+            <div id="result"></div>
+        </div>
+        
+        <!-- 日志回写状态提示 -->
+        <div class="status-section">
+            <div id="logStatus" style="color: #666; font-size: 14px; margin-top: 10px;"></div>
+        </div>
+        </div>
+    </div>
+    
+    <script>
+        // 全局变量和元素获取，移到最前面确保在使用前已声明
+        let currentMode = 'text';
+        
+        // 元素获取 - 确保recentSystemsList在使用前已声明
+        const recentSystemsList = document.getElementById('recentSystemsList');
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const preview = document.getElementById('preview');
+        const uploadSection = document.getElementById('uploadSection');
+        const questionLabel = document.getElementById('questionLabel');
+        const aiBackground = document.getElementById('aiBackground');
+        const question = document.getElementById('question');
+        const submitBtn = document.getElementById('submitBtn');
+        const loading = document.getElementById('loading');
+        const result = document.getElementById('result');
+        const modeButtons = document.querySelectorAll('.mode-btn');
+        
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            // 初始化模式
+            currentMode = 'text';
+            updateModeUI();
+            
+            // 加载最近使用的AI背景
+            loadRecentSystems();
+        });
+        
+        // 加载最近的system设置
+        async function loadRecentSystems() {
+            try {
+                console.log('开始加载最近的system设置');
+                recentSystemsList.innerHTML = '<p style="color: #999; font-style: italic;">加载中...</p>';
+                
+                // 构造完整的URL，确保请求正确
+                const url = window.location.origin + '/api/recent-systems';
+                console.log('请求URL:', url);
+                
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    mode: 'cors' // 添加CORS模式，确保跨域请求正常
+                });
+                
+                console.log('获取到响应，状态码:', response.status);
+                console.log('响应状态文本:', response.statusText);
+                
+                // 检查响应是否成功
+                if (!response.ok) {
+                    throw new Error(`HTTP错误! 状态码: ${response.status}`);
+                }
+                
+                const recentSystems = await response.json();
+                console.log('解析到JSON数据:', recentSystems);
+                console.log('数据类型:', typeof recentSystems);
+                
+                // 更新UI
+                if (!Array.isArray(recentSystems) || recentSystems.length === 0) {
+                    console.log('没有找到最近的system设置');
+                    recentSystemsList.innerHTML = '<p style="color: #999; font-style: italic;">暂无历史记录</p>';
+                    return;
+                }
+                
+                console.log('找到', recentSystems.length, '个最近的system设置');
+                
+                // 限制最多显示3条记录
+                const displaySystems = recentSystems.slice(0, 3);
+                
+                // 生成system项目HTML
+                let html = '';
+                displaySystems.forEach((system, index) => {
+                    console.log('处理第', index + 1, '个system设置:', system.system.substring(0, 50) + '...');
+                    
+                    // 格式化时间
+                    const date = new Date(system.datetime);
+                    const formattedDate = date.toLocaleString();
+                    
+                    // 截断system文本，只显示前100个字符
+                    const truncatedSystem = system.system.length > 100 
+                        ? system.system.substring(0, 100) + '...' 
+                        : system.system;
+                    
+                    html += `
+                        <div class="system-item" data-system="${encodeURIComponent(system.system)}">
+                            ${truncatedSystem}
+                            <small>${formattedDate}</small>
+                        </div>
+                    `;
+                });
+                
+                recentSystemsList.innerHTML = html;
+                console.log('更新了UI');
+                
+                // 添加点击事件监听
+                attachSystemItemListeners();
+            } catch (error) {
+                console.error('加载最近system设置失败:', error);
+                console.error('错误类型:', error.name);
+                console.error('错误栈:', error.stack);
+                recentSystemsList.innerHTML = `<p style="color: #e74c3c; font-style: italic;">加载失败: ${error.message}</p>`;
+            }
+        }
+        
+        // 模式切换事件处理
+        modeButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                currentMode = btn.dataset.mode;
+                updateModeUI();
+            });
+        });
+        
+        // 更新模式UI
+        function updateModeUI() {
+            // 更新按钮状态
+            modeButtons.forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.mode === currentMode);
+            });
+            
+            // 更新上传区域显示
+            if (currentMode === 'text') {
+                uploadSection.classList.add('hidden');
+                questionLabel.textContent = '请输入问题：';
+                question.placeholder = '例如：你好，今天天气怎么样？';
+            } else {
+                uploadSection.classList.remove('hidden');
+                questionLabel.textContent = '请输入关于图片的问题：';
+                question.placeholder = '例如：请描述这张图片的内容...';
+            }
+        }
+        
+        // 图片上传处理
+        // 点击上传区域触发文件选择
+        uploadArea.addEventListener('click', () => {
+            fileInput.click();
+        });
+        
+        // 拖拽上传
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+        
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+        
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            if (e.dataTransfer.files.length > 0) {
+                handleFile(e.dataTransfer.files[0]);
+            }
+        });
+        
+        // 文件选择处理
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+        
+        // 处理文件上传
+        function handleFile(file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                preview.innerHTML = `<img src="${e.target.result}" alt="预览图片">`;
+                preview.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        }
+        
+        // 提交按钮处理
+        submitBtn.addEventListener('click', async () => {
+            const file = fileInput.files[0];
+            const questionText = question.value.trim();
+            
+            // 验证输入
+            if (currentMode === 'image' && !file) {
+                alert('请先上传图片');
+                return;
+            }
+            
+            if (!questionText) {
+                alert('请输入问题');
+                return;
+            }
+            
+            // 显示加载状态
+            loading.style.display = 'block';
+            submitBtn.disabled = true;
+            result.innerHTML = '';
+            
+            try {
+                const formData = new FormData();
+                
+                // 根据模式决定是否添加图片
+                if (currentMode === 'image') {
+                    formData.append('image', file);
+                }
+                formData.append('question', questionText);
+                formData.append('mode', currentMode);
+                const currentSystem = aiBackground.value.trim();
+                formData.append('ai_background', currentSystem);
+                
+                const response = await fetch('/api/analyze-image', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    throw new Error('请求失败');
+                }
+                
+                const data = await response.json();
+                result.textContent = data.result;
+                
+                console.log('提交成功，开始更新最近使用的AI背景');
+                
+                // 显示日志回写状态
+                const logStatus = document.getElementById('logStatus');
+                if (data.log_status === 'success') {
+                    logStatus.textContent = '✅ 日志回写正常';
+                    logStatus.style.color = '#27ae60';
+                } else {
+                    logStatus.textContent = '❌ 日志回写失败';
+                    logStatus.style.color = '#e74c3c';
+                }
+                
+                // 直接更新最近使用的AI背景列表，不需要重新请求后端
+                updateRecentSystemsList(currentSystem);
+                
+                console.log('最近的system设置已更新');
+                console.log('日志回写状态:', data.log_status);
+            } catch (error) {
+                console.error('提交失败:', error);
+                result.textContent = `错误：${error.message}`;
+            } finally {
+                // 隐藏加载状态
+                loading.style.display = 'none';
+                submitBtn.disabled = false;
+            }
+        }); // 修复：补充缺失的函数闭合括号
+        
+        // 更新最近使用的AI背景列表
+        function updateRecentSystemsList(currentSystem) {
+            // 空值判断
+            if (!currentSystem) return;
+            
+            // 获取当前所有系统项
+            const systemItems = document.querySelectorAll('.system-item');
+            const existingSystems = Array.from(systemItems).map(item => 
+                decodeURIComponent(item.dataset.system)
+            );
+            
+            // 创建新的系统列表（去重并保持顺序，最多3条）
+            let newSystems = [];
+            
+            // 添加当前系统到最前面
+            newSystems.push(currentSystem);
+            
+            // 添加其他系统，跳过已存在的，最多3条
+            existingSystems.forEach(system => {
+                if (system !== currentSystem && newSystems.length < 3) {
+                    newSystems.push(system);
+                }
+            });
+            
+            // 生成HTML
+            let html = '';
+            newSystems.forEach(system => {
+                // 格式化时间（使用当前时间，因为没有从后端获取具体时间）
+                const date = new Date();
+                const formattedDate = date.toLocaleString();
+                
+                // 截断system文本，只显示前100个字符
+                const truncatedSystem = system.length > 100 
+                    ? system.substring(0, 100) + '...' 
+                    : system;
+                
+                html += `
+                    <div class="system-item ${system === currentSystem ? 'active' : ''}" data-system="${encodeURIComponent(system)}">
+                        ${truncatedSystem}
+                        <small>${formattedDate}</small>
+                    </div>
+                `;
+            });
+            
+            // 更新UI
+            recentSystemsList.innerHTML = html;
+            
+            // 重新添加点击事件监听
+            attachSystemItemListeners();
+        }
+        
+        // 为系统项添加点击事件监听
+        function attachSystemItemListeners() {
+            const systemItems = document.querySelectorAll('.system-item');
+            systemItems.forEach(item => {
+                item.addEventListener('click', () => {
+                    const system = decodeURIComponent(item.dataset.system);
+                    aiBackground.value = system;
+                    
+                    // 移除其他active类
+                    systemItems.forEach(i => i.classList.remove('active'));
+                    // 添加active类到当前项
+                    item.classList.add('active');
+                });
+            });
+        }
+    </script>
+</body>
+</html>

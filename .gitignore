@@ -29,3 +29,9 @@ dist/
 # Other
 *.bak
 *.tmp
+
+# Project specific
+logs/
+uploads/
+test_image.jpg
+config.py
