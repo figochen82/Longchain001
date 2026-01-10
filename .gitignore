@@ -42,4 +42,5 @@ test_multi_image_api.py
 test_multi_image_simple.py
 test_image_upload.py
 test_sqlite_logging.py
+test_logs_api.py
 config.py
