@@ -38,4 +38,5 @@ test_image_1.jpg
 test_image_2.jpg
 test_multi_image_api.py
 test_multi_image_simple.py
+test_image_upload.py
 config.py
