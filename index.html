@@ -302,8 +302,8 @@
         <!-- 图片上传区域 -->
         <div class="upload-section" id="uploadSection">
             <div class="upload-area" id="uploadArea">
-                <input type="file" id="fileInput" accept="image/*">
-                <p>点击或拖拽图片到此处上传</p>
+                <input type="file" id="fileInput" accept="image/*" multiple>
+                <p>点击或拖拽图片到此处上传（最多9张）</p>
                 <p style="font-size: 12px; color: #666;">支持JPG、PNG、WEBP等格式</p>
             </div>
             <div class="preview" id="preview"></div>
@@ -489,35 +489,108 @@
         uploadArea.addEventListener('drop', (e) => {
             e.preventDefault();
             uploadArea.classList.remove('dragover');
-            if (e.dataTransfer.files.length > 0) {
-                handleFile(e.dataTransfer.files[0]);
-            }
+            handleFiles(e.dataTransfer.files);
         });
         
         // 文件选择处理
         fileInput.addEventListener('change', (e) => {
-            if (e.target.files.length > 0) {
-                handleFile(e.target.files[0]);
-            }
+            handleFiles(e.target.files);
         });
         
-        // 处理文件上传
-        function handleFile(file) {
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                preview.innerHTML = `<img src="${e.target.result}" alt="预览图片">`;
-                preview.style.display = 'block';
-            };
-            reader.readAsDataURL(file);
+        // 处理文件上传（支持多文件）
+        function handleFiles(files) {
+            // 限制最多上传9张图片
+            const selectedFiles = Array.from(files).slice(0, 9);
+            
+            // 清空预览
+            preview.innerHTML = '';
+            
+            // 如果没有文件，隐藏预览
+            if (selectedFiles.length === 0) {
+                preview.style.display = 'none';
+                return;
+            }
+            
+            // 显示预览
+            preview.style.display = 'block';
+            
+            // 为每个文件创建预览
+            selectedFiles.forEach((file, index) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const imgContainer = document.createElement('div');
+                    imgContainer.style.cssText = `
+                        display: inline-block;
+                        margin: 10px;
+                        position: relative;
+                        max-width: 200px;
+                        max-height: 200px;
+                        overflow: hidden;
+                        border: 1px solid #ddd;
+                        border-radius: 4px;
+                    `;
+                    
+                    // 创建图片元素
+                    const img = document.createElement('img');
+                    img.src = e.target.result;
+                    img.alt = `预览图片 ${index + 1}`;
+                    img.style.cssText = `
+                        max-width: 100%;
+                        max-height: 100%;
+                        object-fit: contain;
+                    `;
+                    
+                    // 创建删除按钮
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.textContent = '×';
+                    deleteBtn.style.cssText = `
+                        position: absolute;
+                        top: 5px;
+                        right: 5px;
+                        background: rgba(255, 0, 0, 0.7);
+                        color: white;
+                        border: none;
+                        border-radius: 50%;
+                        width: 24px;
+                        height: 24px;
+                        font-size: 16px;
+                        cursor: pointer;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                    `;
+                    
+                    // 删除按钮点击事件
+                    deleteBtn.addEventListener('click', () => {
+                        imgContainer.remove();
+                        // 如果没有图片了，隐藏预览
+                        if (preview.children.length === 0) {
+                            preview.style.display = 'none';
+                        }
+                        // 重新设置fileInput的值
+                        const remainingFiles = Array.from(preview.querySelectorAll('img')).map((img, i) => {
+                            return selectedFiles[i];
+                        });
+                        // 注意：由于安全限制，无法直接修改fileInput.files，这里只能清空
+                        fileInput.value = '';
+                    });
+                    
+                    // 组装预览元素
+                    imgContainer.appendChild(img);
+                    imgContainer.appendChild(deleteBtn);
+                    preview.appendChild(imgContainer);
+                };
+                reader.readAsDataURL(file);
+            });
         }
         
         // 提交按钮处理
         submitBtn.addEventListener('click', async () => {
-            const file = fileInput.files[0];
+            const files = fileInput.files;
             const questionText = question.value.trim();
             
             // 验证输入
-            if (currentMode === 'image' && !file) {
+            if (currentMode === 'image' && files.length === 0) {
                 alert('请先上传图片');
                 return;
             }
@@ -537,7 +610,10 @@
                 
                 // 根据模式决定是否添加图片
                 if (currentMode === 'image') {
-                    formData.append('image', file);
+                    // 添加所有选中的图片（最多9张）
+                    for (let i = 0; i < Math.min(files.length, 9); i++) {
+                        formData.append('images', files[i]);
+                    }
                 }
                 formData.append('question', questionText);
                 formData.append('mode', currentMode);

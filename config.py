@@ -10,10 +10,9 @@ QWEN_API_KEY = os.getenv("QWEN_API_KEY")
 QWEN_MODEL_NAME = os.getenv("QWEN_MODEL_NAME", "qwen-plus")
 
 # 硅基流动API配置
-SILICONFLOW_API_KEY = os.getenv("SILICONFLOW_API_KEY")
+SILICONFLOW_API_KEY = "sk-iytrocmfoqubavqlpqolxnefnjcfnpxojoceixzaarigahrz"
 SILICONFLOW_API_BASE = os.getenv("SILICONFLOW_API_BASE", "https://api.siliconflow.cn/v1")
-SILICONFLOW_MODEL_NAME = os.getenv("SILICONFLOW_MODEL_NAME", "deepseek-ai/deepseek-chat")
-
+SILICONFLOW_MODEL_NAME = "Pro/deepseek-ai/DeepSeek-V3.2"
 # 应用配置
 DEBUG = os.getenv("DEBUG", "True").lower() in ("true", "1", "t")
 CHAIN_TYPE = os.getenv("CHAIN_TYPE", "stuff")

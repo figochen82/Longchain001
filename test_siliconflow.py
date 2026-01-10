@@ -7,7 +7,7 @@ import os
 os.environ.setdefault("SILICONFLOW_API_KEY", "sk-iytrocmfoqubavqlpqolxnefnjcfnpxojoceixzaarigahrz")
 os.environ.setdefault("OPENAI_API_KEY", "sk-iytrocmfoqubavqlpqolxnefnjcfnpxojoceixzaarigahrz")  # 同时设置OPENAI_API_KEY
 os.environ.setdefault("SILICONFLOW_API_BASE", "https://api.siliconflow.cn/v1")
-os.environ.setdefault("SILICONFLOW_MODEL_NAME", "Qwen/Qwen2-7B-Instruct")
+os.environ.setdefault("SILICONFLOW_MODEL_NAME", "Pro/deepseek-ai/DeepSeek-V3.2")
 
 # 在设置环境变量后再导入模型
 from models.siliconflow_model import get_siliconflow_model

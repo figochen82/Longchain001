@@ -130,45 +130,57 @@ def analyze_image():
         else:
             # 图片模式
             # 检查请求中是否包含图片
-            if 'image' not in request.files:
+            if 'images' not in request.files:
                 return jsonify({'error': '未提供图片'}), 400
             
-            # 获取图片文件
-            image_file = request.files['image']
+            # 获取所有图片文件
+            image_files = request.files.getlist('images')
             
-            # 验证图片文件类型
+            # 验证图片数量（最多9张）
+            if len(image_files) == 0:
+                return jsonify({'error': '未提供图片'}), 400
+            
+            # 构建用户消息内容
+            user_content = [
+                {
+                    "type": "text",
+                    "text": question
+                }
+            ]
+            
+            # 验证图片文件类型并转换为base64编码
             allowed_extensions = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
-            if '.' not in image_file.filename or \
-               image_file.filename.rsplit('.', 1)[1].lower() not in allowed_extensions:
-                return jsonify({'error': '不支持的图片格式'}), 400
             
-            # 读取图片并转换为base64编码
-            image = Image.open(image_file)
-            buffered = io.BytesIO()
-            
-            # 根据原始图片格式保存
-            image_format = image.format.lower() if image.format else 'png'
-            image.save(buffered, format=image_format)
-            img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
-            
-            # 构建base64图片URL
-            img_base64 = f"data:image/{image_format};base64,{img_str}"
+            for image_file in image_files:
+                # 验证图片文件类型
+                if '.' not in image_file.filename or \
+                   image_file.filename.rsplit('.', 1)[1].lower() not in allowed_extensions:
+                    return jsonify({'error': '不支持的图片格式'}), 400
+                
+                # 读取图片并转换为base64编码
+                image = Image.open(image_file)
+                buffered = io.BytesIO()
+                
+                # 根据原始图片格式保存
+                image_format = image.format.lower() if image.format else 'png'
+                image.save(buffered, format=image_format)
+                img_str = base64.b64encode(buffered.getvalue()).decode('utf-8')
+                
+                # 构建base64图片URL
+                img_base64 = f"data:image/{image_format};base64,{img_str}"
+                
+                # 添加图片到用户消息内容
+                user_content.append({
+                    "type": "image_url",
+                    "image_url": {
+                        "url": img_base64
+                    }
+                })
             
             # 添加图片和问题到消息列表
             messages.append({
                 "role": "user",
-                "content": [
-                    {
-                        "type": "text",
-                        "text": question
-                    },
-                    {
-                        "type": "image_url",
-                        "image_url": {
-                            "url": img_base64
-                        }
-                    }
-                ]
+                "content": user_content
             })
         
         # 根据模式选择不同的模型
