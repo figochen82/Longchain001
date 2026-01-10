@@ -8,10 +8,7 @@ from openai import OpenAI
 from config import SILICONFLOW_API_KEY, SILICONFLOW_API_BASE, SILICONFLOW_MODEL_NAME
 import json
 from datetime import datetime
-
-# 设置日志存储路径
-LOGS_DIR = 'logs'
-os.makedirs(LOGS_DIR, exist_ok=True)
+import sqlite3
 
 # 创建Flask应用实例
 app = Flask(__name__)
@@ -24,6 +21,34 @@ UPLOAD_FOLDER = 'uploads'
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
+# 设置数据库路径
+DB_PATH = os.path.join('logs', 'logs.db')
+os.makedirs('logs', exist_ok=True)
+
+# 初始化SQLite数据库
+def init_db():
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    
+    # 创建日志表
+    cursor.execute('''
+    CREATE TABLE IF NOT EXISTS logs (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        system TEXT NOT NULL,
+        user TEXT NOT NULL,
+        response TEXT NOT NULL,
+        datetime TEXT NOT NULL,
+        model TEXT NOT NULL,
+        mode TEXT NOT NULL
+    )
+    ''')
+    
+    conn.commit()
+    conn.close()
+
+# 初始化数据库
+init_db()
+
 # 初始化OpenAI客户端（用于调用硅基流动API）
 client = OpenAI(
     api_key=SILICONFLOW_API_KEY,
@@ -35,52 +60,126 @@ def index():
     """提供前端HTML页面"""
     return send_from_directory('.', 'index.html')
 
+@app.route('/logs')
+def logs_page():
+    """提供日志查询HTML页面"""
+    return send_from_directory('.', 'logs.html')
+
+@app.route('/api/logs', methods=['GET'])
+def get_logs():
+    """按时间范围查询日志列表"""
+    try:
+        # 获取查询参数
+        start_date = request.args.get('start_date')
+        end_date = request.args.get('end_date')
+        
+        if not start_date or not end_date:
+            return jsonify({'error': '缺少开始时间或结束时间参数'}), 400
+        
+        # 连接数据库
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        
+        # 执行查询，按时间倒序排序
+        cursor.execute('''
+        SELECT * FROM logs 
+        WHERE datetime BETWEEN ? AND ? 
+        ORDER BY datetime DESC
+        ''', (start_date, end_date))
+        
+        logs = cursor.fetchall()
+        print(f"查询到 {len(logs)} 条日志")
+        
+        # 转换为JSON格式
+        logs_json = []
+        for log in logs:
+            logs_json.append({
+                'id': log[0],
+                'system': log[1],
+                'user': log[2],
+                'response': log[3],
+                'datetime': log[4],
+                'model': log[5],
+                'mode': log[6]
+            })
+        
+        conn.close()
+        return jsonify(logs_json)
+    except Exception as e:
+        print(f"查询日志失败: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/logs/<int:log_id>', methods=['GET'])
+def get_log_detail(log_id):
+    """获取特定ID的日志详情"""
+    try:
+        # 连接数据库
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
+        
+        # 执行查询
+        cursor.execute('SELECT * FROM logs WHERE id = ?', (log_id,))
+        log = cursor.fetchone()
+        
+        if not log:
+            return jsonify({'error': '日志不存在'}), 404
+        
+        # 转换为JSON格式
+        log_json = {
+            'id': log[0],
+            'system': log[1],
+            'user': log[2],
+            'response': log[3],
+            'datetime': log[4],
+            'model': log[5],
+            'mode': log[6]
+        }
+        
+        conn.close()
+        return jsonify(log_json)
+    except Exception as e:
+        print(f"获取日志详情失败: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
 @app.route('/api/recent-systems', methods=['GET'])
 def get_recent_systems():
     """获取最近使用的system设置"""
     try:
-        log_filename = os.path.join(LOGS_DIR, "logs.json")
+        conn = sqlite3.connect(DB_PATH)
+        cursor = conn.cursor()
         
-        if not os.path.exists(log_filename):
-            print("日志文件不存在")
-            return jsonify([])
+        # 查询最近的system设置，去重并按时间倒序排序
+        cursor.execute('''
+        SELECT DISTINCT system, datetime, id FROM logs
+        GROUP BY system
+        ORDER BY MAX(datetime) DESC
+        LIMIT 3
+        ''')
         
-        # 读取日志文件
-        with open(log_filename, 'r', encoding='utf-8') as f:
-            logs = json.load(f)
+        logs = cursor.fetchall()
+        print(f"从数据库读取到 {len(logs)} 条唯一的system设置")
         
-        print(f"读取到 {len(logs)} 条日志")
-        
-        # 提取唯一的system设置，并按时间倒序排序
-        system_map = {}
+        # 转换为所需的格式
+        recent_systems = []
         for log in logs:
-            # 检查日志是否包含必要字段
-            if 'system' not in log or 'datetime' not in log:
-                print("日志缺少必要字段")
-                continue
-            
-            system = log['system']
-            # 只保留最近的使用记录
-            if system not in system_map or log['datetime'] > system_map[system]['datetime']:
-                system_map[system] = {
-                    'system': system,
-                    'datetime': log['datetime'],
-                    'id': log.get('id', 0)
-                }
+            recent_systems.append({
+                'system': log[0],
+                'datetime': log[1],
+                'id': log[2]
+            })
         
-        print(f"去重后得到 {len(system_map)} 个唯一的system设置")
-        
-        # 将字典转换为列表，并按时间倒序排序
-        recent_systems = list(system_map.values())
+        # 按时间倒序排序（确保顺序正确）
         recent_systems.sort(key=lambda x: x['datetime'], reverse=True)
-        
-        # 只返回最近3个
-        recent_systems = recent_systems[:3]
         
         print(f"返回 {len(recent_systems)} 个最近的system设置")
         for system in recent_systems:
             print(f"  - {system['system'][:50]}...")
         
+        conn.close()
         return jsonify(recent_systems)
     except Exception as e:
         print(f"获取最近system设置失败: {e}")
@@ -151,14 +250,26 @@ def analyze_image():
             # 验证图片文件类型并转换为base64编码
             allowed_extensions = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
             
-            for image_file in image_files:
+            for i, image_file in enumerate(image_files):
                 # 验证图片文件类型
                 if '.' not in image_file.filename or \
                    image_file.filename.rsplit('.', 1)[1].lower() not in allowed_extensions:
                     return jsonify({'error': '不支持的图片格式'}), 400
                 
+                # 保存图片到本地uploads目录
+                timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+                original_filename = os.path.basename(image_file.filename)
+                file_extension = original_filename.rsplit('.', 1)[1].lower()
+                saved_filename = f"{timestamp}_{i+1}.{file_extension}"
+                saved_path = os.path.join(app.config['UPLOAD_FOLDER'], saved_filename)
+                
+                # 保存图片
+                image_file.seek(0)  # 确保文件指针在开始位置
+                image_file.save(saved_path)
+                print(f"图片已保存到: {saved_path}")
+                
                 # 读取图片并转换为base64编码
-                image = Image.open(image_file)
+                image = Image.open(saved_path)
                 buffered = io.BytesIO()
                 
                 # 根据原始图片格式保存
@@ -206,55 +317,32 @@ def analyze_image():
             result = "API返回结果为空"
         print(f"API响应结果: {result}")
         
-        # 记录日志到同一个JSON文件
+        # 记录日志到SQLite数据库
         try:
-            # 固定日志文件名
-            log_filename = os.path.join(LOGS_DIR, "logs.json")
-            print(f"准备写入日志到: {log_filename}")
+            conn = sqlite3.connect(DB_PATH)
+            cursor = conn.cursor()
             
-            # 读取现有日志或创建新数组
-            logs = []
-            if os.path.exists(log_filename):
-                try:
-                    with open(log_filename, 'r', encoding='utf-8') as f:
-                        logs = json.load(f)
-                    print(f"成功读取现有日志，共 {len(logs)} 条")
-                except json.JSONDecodeError as e:
-                    print(f"读取日志文件失败，JSON解析错误: {e}，将创建新的日志文件")
-                    logs = []
+            # 准备日志数据
+            log_entry = (
+                system_prompt,
+                question,
+                result,
+                datetime.now().isoformat(),
+                model_name,  # 使用实际使用的模型名称
+                mode
+            )
+            print(f"准备写入日志条目: {system_prompt[:50]}...")
             
-            # 生成新的日志ID
-            new_id = 1
-            if logs:
-                # 找到当前最大ID并加1，处理没有id字段的旧日志
-                max_id = 0
-                for log in logs:
-                    if "id" in log and log["id"] > max_id:
-                        max_id = log["id"]
-                new_id = max_id + 1
-                print(f"当前最大日志ID: {max_id}，新日志ID: {new_id}")
+            # 插入日志到数据库
+            cursor.execute('''
+            INSERT INTO logs (system, user, response, datetime, model, mode)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ''', log_entry)
             
-            # 准备日志数据，包含ID
-            log_entry = {
-                "id": new_id,
-                "system": system_prompt,
-                "user": question,
-                "response": result,
-                "datetime": datetime.now().isoformat(),
-                "model": model_name,  # 使用实际使用的模型名称
-                "mode": mode
-            }
-            print(f"准备写入日志条目: {log_entry['system'][:50]}...")
+            conn.commit()
+            print(f"日志已成功写入SQLite数据库，ID: {cursor.lastrowid}")
             
-            # 添加新日志
-            logs.append(log_entry)
-            print(f"日志条目已添加到列表")
-            
-            # 写入JSON文件
-            with open(log_filename, 'w', encoding='utf-8') as f:
-                json.dump(logs, f, ensure_ascii=False, indent=2)
-            
-            print(f"日志已成功写入: {log_filename}")
+            conn.close()
             log_status = "success"
         except Exception as log_error:
             print(f"日志保存失败: {log_error}")
