@@ -14,6 +14,9 @@ from datetime import datetime
 import sqlite3
 import requests
 
+# 导入RAG服务
+from rag_service import rag_service
+
 # 创建Flask应用实例
 app = Flask(__name__)
 
@@ -111,10 +114,16 @@ def upload_file():
         file.save(file_path)
         print(f"文件已保存到: {file_path}")
         
+        # 将文件添加到RAG向量存储
+        print("开始将文件添加到向量存储...")
+        rag_result = rag_service.add_document_to_vector_store(file_path)
+        print(f"RAG处理结果: {rag_result}")
+        
         return jsonify({
             'message': '文件上传成功',
             'filename': file.filename,
-            'saved_filename': unique_filename
+            'saved_filename': unique_filename,
+            'rag_processing': rag_result
         }), 200
     except Exception as e:
         print(f"文件上传失败: {e}")
@@ -289,30 +298,73 @@ def call_ark_api(messages, model=ARK_MODEL_NAME):
             "Content-Type": "application/json"
         }
         
+        # 按照官方curl示例构建payload，移除不必要的参数
         payload = {
             "model": model,
             "stream": False,  # 不使用流式输出
-            "messages": messages,
-            "max_tokens": 2048,
-            "temperature": 0.7
+            "stream_options": {"include_usage": True},  # 按照官方示例添加
+            "messages": messages
+            # 移除max_tokens和temperature，使用官方默认值
         }
         
         print(f"调用火山引擎API: {url}")
         print(f"模型: {model}")
         print(f"消息数量: {len(messages)}")
+        print(f"请求头: {headers}")
+        print(f"请求体: {json.dumps(payload, ensure_ascii=False)[:500]}...")
         
-        response = requests.post(url, headers=headers, json=payload, timeout=30)
-        response.raise_for_status()
+        # 增加超时时间到60秒，并添加重试机制
+        import time
+        max_retries = 2
+        retry_delay = 5
         
-        result = response.json()
-        print(f"火山引擎API响应: {json.dumps(result, ensure_ascii=False)[:200]}...")
+        response = None
+        for attempt in range(max_retries + 1):
+            try:
+                response = requests.post(url, headers=headers, json=payload, timeout=60)  # 增加超时到60秒
+                response.raise_for_status()
+                print(f"第 {attempt + 1} 次请求成功")
+                break
+            except requests.exceptions.ReadTimeout as e:
+                if attempt < max_retries:
+                    print(f"第 {attempt + 1} 次请求超时，{retry_delay} 秒后重试...")
+                    time.sleep(retry_delay)
+                    retry_delay *= 2  # 指数退避
+                else:
+                    print(f"所有重试均失败，请求超时")
+                    raise e
+            except requests.exceptions.RequestException as e:
+                print(f"第 {attempt + 1} 次请求失败: {e}")
+                if attempt < max_retries:
+                    print(f"{retry_delay} 秒后重试...")
+                    time.sleep(retry_delay)
+                    retry_delay *= 2
+                else:
+                    raise e
         
         # 处理响应
+        result = response.json()
+        print(f"火山引擎API响应: {json.dumps(result, ensure_ascii=False)[:500]}...")
+        
         if result.get('choices') and len(result['choices']) > 0:
             return result['choices'][0]['message']['content']
         else:
-            return f"API返回结果格式不正确: {json.dumps(result, ensure_ascii=False)}"
+            error_msg = result.get('error', {})
+            return f"API返回结果格式不正确: {error_msg.get('message', json.dumps(result, ensure_ascii=False))}"
             
+    except requests.exceptions.ReadTimeout:
+        return f"火山引擎API调用出错: 请求超时（已重试{max_retries}次）"
+    except requests.exceptions.ConnectionError:
+        return f"火山引擎API调用出错: 连接失败，请检查网络连接"
+    except requests.exceptions.HTTPError as e:
+        error_msg = f"HTTP错误: {e.response.status_code}"
+        if e.response.content:
+            try:
+                error_data = e.response.json()
+                error_msg += f": {error_data.get('error', {}).get('message', str(error_data))}"
+            except:
+                error_msg += f": {e.response.text}"
+        return f"火山引擎API调用出错: {error_msg}"
     except Exception as e:
         print(f"火山引擎API调用失败: {e}")
         print(f"错误类型: {type(e).__name__}")
@@ -383,25 +435,32 @@ def analyze_image():
         default_background = "你是一名AIT系统工程师，擅长解决各种技术问题。"
         system_prompt = ai_background if ai_background else default_background
         
+        # 检查是否需要调用RAG数据
+        use_rag = request.form.get('use_rag', 'false').lower() == 'true'
+        if use_rag:
+            print("启用RAG数据调用")
+            # 1. 先调用RAG数据
+            try:
+                from rag_service import rag_service
+                # 使用用户问题作为查询
+                rag_result = rag_service.get_rag_context(question, k=3)
+                if rag_result:
+                    # 2. 合并RAG数据到system提示
+                    print(f"RAG上下文长度: {len(rag_result)} 字符")
+                    # 更新系统提示，添加RAG上下文
+                    system_prompt = f"{system_prompt}\n\n基于以下相关文档内容回答问题：\n\n{rag_result}"
+            except Exception as rag_error:
+                print(f"RAG调用失败: {rag_error}")
+                # 继续执行，不影响正常流程
+        else:
+            print("未启用RAG数据调用")
+        
         print(f"最终使用的系统提示：{system_prompt[:100]}...")
         
-        # 构建消息列表，包含系统提示
-        messages = [
-            {
-                "role": "system",
-                "content": system_prompt
-            }
-        ]
-        
-        # 根据模式处理请求
-        if mode == 'text':
-            # 纯文字模式
-            messages.append({
-                "role": "user",
-                "content": question
-            })
-        else:
-            # 图片模式
+        # 构建用户内容
+        user_content = question
+        if mode == 'image':
+            # 图片模式处理
             # 检查请求中是否包含图片
             if 'images' not in request.files:
                 return jsonify({'error': '未提供图片'}), 400
@@ -413,7 +472,7 @@ def analyze_image():
             if len(image_files) == 0:
                 return jsonify({'error': '未提供图片'}), 400
             
-            # 构建用户消息内容
+            # 构建图片用户内容
             user_content = [
                 {
                     "type": "text",
@@ -461,14 +520,22 @@ def analyze_image():
                         "url": img_base64
                     }
                 })
-            
-            # 添加图片和问题到消息列表
-            messages.append({
+        
+        # 3. 合并system和user信息，构建最终消息列表
+        messages = [
+            {
+                "role": "system",
+                "content": system_prompt
+            },
+            {
                 "role": "user",
                 "content": user_content
-            })
+            }
+        ]
         
-        # 根据用户选择的模型调用不同的API
+        print(f"消息列表构建完成，包含 {len(messages)} 条消息")
+    
+    # 根据用户选择的模型调用不同的API
         if ai_model == 'ark':
             # 调用火山引擎-文生文API
             print("使用火山引擎-文生文API进行分析")
@@ -562,5 +629,64 @@ def analyze_image():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/rag-query', methods=['POST'])
+def rag_query():
+    """处理RAG查询"""
+    try:
+        # 获取查询参数
+        query = request.json.get('query')
+        collection_name = request.json.get('collection_name', 'default')
+        k = request.json.get('k', 4)
+        
+        if not query:
+            return jsonify({'error': '未提供查询内容'}), 400
+        
+        print(f"接收到RAG查询: {query[:100]}...")
+        print(f"使用的向量存储集合: {collection_name}")
+        print(f"返回结果数量: {k}")
+        
+        # 执行RAG查询
+        results = rag_service.similarity_search(query, collection_name, k=k)
+        
+        # 处理结果
+        formatted_results = []
+        for i, result in enumerate(results):
+            formatted_results.append({
+                'id': i + 1,
+                'content': result.page_content,
+                'metadata': result.metadata
+            })
+        
+        # 获取RAG上下文，用于后续生成回答
+        rag_context = rag_service.get_rag_context(query, collection_name, k=k)
+        
+        return jsonify({
+            'success': True,
+            'query': query,
+            'results': formatted_results,
+            'rag_context': rag_context,
+            'collection_name': collection_name
+        }), 200
+    except Exception as e:
+        print(f"RAG查询失败: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/rag-collections', methods=['GET'])
+def rag_collections():
+    """获取所有向量存储集合"""
+    try:
+        collections = rag_service.list_collections()
+        return jsonify({
+            'success': True,
+            'collections': collections
+        }), 200
+    except Exception as e:
+        print(f"获取向量存储集合失败: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    app.run(debug=False, host='0.0.0.0', port=5000)

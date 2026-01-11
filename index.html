@@ -385,6 +385,15 @@
             </select>
         </div>
         
+        <!-- RAG数据调用选项 -->
+        <div class="rag-option" style="margin-bottom: 20px;">
+            <div style="display: flex; align-items: center;">
+                <input type="checkbox" id="useRag" style="margin-right: 10px;" checked>
+                <label for="useRag" style="font-weight: bold;">调用RAG数据</label>
+                <span style="margin-left: 10px; font-size: 12px; color: #888;">（基于上传的文档内容增强回答）</span>
+            </div>
+        </div>
+        
         <div class="question-section">
             <label for="question" id="questionLabel">请输入问题：</label>
             <textarea id="question" placeholder="例如：你好，今天天气怎么样？"></textarea>
@@ -426,6 +435,7 @@
         const loading = document.getElementById('loading');
         const result = document.getElementById('result');
         const modeButtons = document.querySelectorAll('.mode-btn');
+        const useRag = document.getElementById('useRag');
         
         // 页面加载完成后初始化
         document.addEventListener('DOMContentLoaded', () => {
@@ -691,6 +701,7 @@
                 const currentSystem = aiBackground.value.trim();
                 formData.append('ai_background', currentSystem);
                 formData.append('ai_model', aiModel.value);
+                formData.append('use_rag', useRag.checked ? 'true' : 'false');
                 
                 const response = await fetch('/api/analyze-image', {
                     method: 'POST',

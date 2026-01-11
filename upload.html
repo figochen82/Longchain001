@@ -324,6 +324,28 @@
             <div class="upload-status" id="uploadStatus"></div>
         </div>
         
+        <!-- RAG查询区域 -->
+        <div class="upload-section">
+            <h2>RAG文档查询</h2>
+            <div style="margin-bottom: 15px;">
+                <label for="ragQuery" style="display: block; margin-bottom: 5px; font-weight: bold;">查询内容：</label>
+                <textarea id="ragQuery" rows="3" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; resize: vertical; font-size: 14px;"></textarea>
+            </div>
+            <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+                <select id="ragCollection" style="flex: 1; padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px;">
+                    <option value="default">默认集合</option>
+                </select>
+                <button id="ragQueryBtn" class="upload-btn">查询文档</button>
+            </div>
+            <div id="ragResults" style="display: none; background-color: #f9f9f9; padding: 15px; border-radius: 4px; border: 1px solid #ddd;">
+                <h3 style="margin-top: 0; margin-bottom: 15px; font-size: 16px; color: #333;">查询结果：</h3>
+                <div id="ragResultsContent"></div>
+            </div>
+            <div id="ragLoading" style="display: none; text-align: center; color: #666; padding: 10px;">
+                <span>查询中...</span>
+            </div>
+        </div>
+
         <div class="files-section">
             <div class="files-header">
                 <h2>已上传文件</h2>
@@ -347,13 +369,25 @@
         const filesList = document.getElementById('filesList');
         const filesCount = document.getElementById('filesCount');
         
+        // RAG查询相关元素
+        const ragQuery = document.getElementById('ragQuery');
+        const ragCollection = document.getElementById('ragCollection');
+        const ragQueryBtn = document.getElementById('ragQueryBtn');
+        const ragResults = document.getElementById('ragResults');
+        const ragResultsContent = document.getElementById('ragResultsContent');
+        const ragLoading = document.getElementById('ragLoading');
+        
+        // 添加RAG状态元素到RAG查询区域（第二个upload-section）
+        const ragStatusDiv = document.createElement('div');
+        ragStatusDiv.id = 'ragStatus';
+        ragStatusDiv.style.cssText = 'margin-top: 10px; font-size: 14px;';
+        document.querySelector('.upload-section:nth-of-type(2)').appendChild(ragStatusDiv);
+        
+        // 现在可以获取ragStatus元素了
+        const ragStatus = document.getElementById('ragStatus');
+        
         // 文件上传状态
         let isUploading = false;
-        
-        // 初始化：获取已上传文件列表
-        window.onload = function() {
-            fetchUploadedFiles();
-        };
         
         // 拖拽事件处理
         uploadArea.addEventListener('dragover', (e) => {
@@ -405,32 +439,41 @@
         async function uploadFiles(files) {
             isUploading = true;
             
-            // 显示进度
+            // 显示进度条和初始状态
             uploadProgress.style.display = 'block';
-            uploadStatus.textContent = '';
-            uploadStatus.style.display = 'none';
+            uploadStatus.textContent = `开始上传 ${files.length} 个文件...`;
+            uploadStatus.className = 'upload-status';
+            uploadStatus.style.display = 'block';
             
             let totalProgress = 0;
             const totalFiles = files.length;
+            updateProgress(totalProgress);
             
             try {
                 for (let i = 0; i < files.length; i++) {
                     const file = files[i];
+                    uploadStatus.textContent = `正在上传文件 ${i + 1}/${totalFiles}：${file.name}...`;
+                    
                     await uploadSingleFile(file, i + 1, totalFiles);
                     totalProgress = Math.round(((i + 1) / totalFiles) * 100);
                     updateProgress(totalProgress);
+                    
+                    uploadStatus.textContent = `文件 ${i + 1}/${totalFiles} 上传成功：${file.name}`;
                 }
                 
                 // 上传完成
-                showStatus('所有文件上传成功！', 'success');
+                uploadStatus.textContent = `所有 ${totalFiles} 个文件上传成功！`;
+                uploadStatus.className = 'upload-status success';
                 fetchUploadedFiles(); // 刷新文件列表
             } catch (error) {
-                showStatus(`上传失败：${error.message}`, 'error');
+                uploadStatus.textContent = `上传失败：${error.message}`;
+                uploadStatus.className = 'upload-status error';
             } finally {
                 isUploading = false;
+                // 保持进度条显示，让用户看到最终结果
                 setTimeout(() => {
                     uploadProgress.style.display = 'none';
-                }, 1000);
+                }, 3000);
             }
         }
         
@@ -521,6 +564,128 @@
                 // 这里可以添加删除文件的API调用
                 alert(`删除文件功能开发中，文件ID：${fileId}`);
             }
+        }
+        
+        // =========================================
+        // RAG查询功能
+        // =========================================
+        
+        // 合并的初始化函数
+        window.onload = function() {
+            fetchUploadedFiles();
+            loadRAGCollections();
+        };
+        
+        // 加载向量存储集合列表
+        async function loadRAGCollections() {
+            try {
+                const response = await fetch('/api/rag-collections');
+                const result = await response.json();
+                
+                if (result.success && result.collections.length > 0) {
+                    // 更新集合选择下拉框
+                    const collections = result.collections;
+                    ragCollection.innerHTML = '';
+                    
+                    collections.forEach(collection => {
+                        const option = document.createElement('option');
+                        option.value = collection;
+                        option.textContent = collection;
+                        ragCollection.appendChild(option);
+                    });
+                }
+            } catch (error) {
+                console.error('加载RAG集合列表失败:', error);
+            }
+        }
+        
+        // 查询按钮点击事件
+        ragQueryBtn.addEventListener('click', async () => {
+            const queryText = ragQuery.value.trim();
+            
+            if (!queryText) {
+                alert('请输入查询内容');
+                return;
+            }
+            
+            await executeRAGQuery(queryText);
+        });
+        
+        // 执行RAG查询
+        async function executeRAGQuery(queryText) {
+            try {
+                // 显示加载状态
+                ragLoading.style.display = 'block';
+                ragResults.style.display = 'none';
+                
+                // 获取选择的集合
+                const collectionName = ragCollection.value;
+                
+                // 发送查询请求
+                const response = await fetch('/api/rag-query', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        query: queryText,
+                        collection_name: collectionName,
+                        k: 3
+                    })
+                });
+                
+                const result = await response.json();
+                
+                // 显示结果
+                displayRAGResults(result);
+            } catch (error) {
+                console.error('RAG查询失败:', error);
+                showRAGStatus('查询失败: ' + error.message, 'error');
+            } finally {
+                ragLoading.style.display = 'none';
+            }
+        }
+        
+        // 显示RAG查询结果
+        function displayRAGResults(result) {
+            if (!result.success) {
+                showRAGStatus('查询失败: ' + (result.error || '未知错误'), 'error');
+                return;
+            }
+            
+            showRAGStatus('查询成功', 'success');
+            
+            const results = result.results;
+            
+            if (results.length === 0) {
+                ragResultsContent.innerHTML = '<div style="color: #999; text-align: center; padding: 20px;">没有找到相关结果</div>';
+            } else {
+                let html = '<div style="margin-bottom: 15px;"><strong>查询内容:</strong> ' + result.query + '</div>';
+                html += '<div style="margin-bottom: 15px;"><strong>返回结果数量:</strong> ' + results.length + '</div>';
+                
+                html += '<div style="margin-top: 20px;"><h4>相关文档内容:</h4></div>';
+                
+                results.forEach((item, index) => {
+                    html += `
+                        <div style="margin-bottom: 15px; padding: 15px; background-color: #fff; border-radius: 4px; border: 1px solid #eee;">
+                            <div style="font-weight: bold; margin-bottom: 10px;">结果 ${index + 1}:</div>
+                            <div style="white-space: pre-wrap;">${item.content}</div>
+                            ${item.metadata ? `<div style="margin-top: 10px; font-size: 12px; color: #888;"><strong>来源:</strong> ${JSON.stringify(item.metadata)}</div>` : ''}
+                        </div>
+                    `;
+                });
+                
+                ragResultsContent.innerHTML = html;
+            }
+            
+            ragResults.style.display = 'block';
+        }
+        
+        // 显示RAG状态信息
+        function showRAGStatus(message, type) {
+            const ragStatusEl = document.getElementById('ragStatus');
+            ragStatusEl.textContent = message;
+            ragStatusEl.style.color = type === 'success' ? '#27ae60' : '#e74c3c';
         }
     </script>
 </body>
