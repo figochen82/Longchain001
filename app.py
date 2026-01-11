@@ -5,10 +5,14 @@ import os
 from PIL import Image
 import io
 from openai import OpenAI
-from config import SILICONFLOW_API_KEY, SILICONFLOW_API_BASE, SILICONFLOW_MODEL_NAME
+from config import (
+    SILICONFLOW_API_KEY, SILICONFLOW_API_BASE, SILICONFLOW_MODEL_NAME,
+    ARK_API_KEY, ARK_API_BASE, ARK_MODEL_NAME, ARK_MODEL_NAME_VISION
+)
 import json
 from datetime import datetime
 import sqlite3
+import requests
 
 # 创建Flask应用实例
 app = Flask(__name__)
@@ -20,6 +24,10 @@ CORS(app)
 UPLOAD_FOLDER = 'uploads'
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+
+# 设置文件嵌入文件夹
+FILE_EMBEDDINGS_FOLDER = 'file_embeddings'
+os.makedirs(FILE_EMBEDDINGS_FOLDER, exist_ok=True)
 
 # 设置数据库路径
 DB_PATH = os.path.join('logs', 'logs.db')
@@ -64,6 +72,87 @@ def index():
 def logs_page():
     """提供日志查询HTML页面"""
     return send_from_directory('.', 'logs.html')
+
+@app.route('/upload')
+def upload_page():
+    """提供文件上传HTML页面"""
+    return send_from_directory('.', 'upload.html')
+
+@app.route('/api/upload', methods=['POST'])
+def upload_file():
+    """处理文件上传"""
+    try:
+        # 检查是否有文件上传
+        if 'file' not in request.files:
+            return jsonify({'error': '没有文件上传'}), 400
+        
+        file = request.files['file']
+        
+        # 检查文件名是否为空
+        if file.filename == '':
+            return jsonify({'error': '文件名不能为空'}), 400
+        
+        # 检查文件类型
+        allowed_extensions = {'txt', 'pdf', 'md'}
+        if '.' not in file.filename or \
+           file.filename.rsplit('.', 1)[1].lower() not in allowed_extensions:
+            return jsonify({'error': '只支持txt、pdf和md文件'}), 400
+        
+        # 保存文件到file_embeddings文件夹
+        import uuid
+        import shutil
+        
+        # 生成唯一的文件名
+        file_extension = file.filename.rsplit('.', 1)[1].lower()
+        unique_filename = f"{uuid.uuid4()}.{file_extension}"
+        file_path = os.path.join(FILE_EMBEDDINGS_FOLDER, unique_filename)
+        
+        # 保存文件
+        file.save(file_path)
+        print(f"文件已保存到: {file_path}")
+        
+        return jsonify({
+            'message': '文件上传成功',
+            'filename': file.filename,
+            'saved_filename': unique_filename
+        }), 200
+    except Exception as e:
+        print(f"文件上传失败: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/files', methods=['GET'])
+def get_files():
+    """获取已上传的文件列表"""
+    try:
+        files = []
+        
+        # 遍历file_embeddings文件夹中的文件
+        for filename in os.listdir(FILE_EMBEDDINGS_FOLDER):
+            file_path = os.path.join(FILE_EMBEDDINGS_FOLDER, filename)
+            
+            # 检查是否是文件
+            if os.path.isfile(file_path):
+                # 获取文件信息
+                file_stats = os.stat(file_path)
+                
+                files.append({
+                    'id': filename.split('.')[0],  # 使用文件名（不含扩展名）作为ID
+                    'name': filename,  # 这里可以改为原始文件名，但我们只保存了唯一文件名
+                    'size': file_stats.st_size,
+                    'upload_time': datetime.fromtimestamp(file_stats.st_mtime).isoformat()
+                })
+        
+        # 按上传时间倒序排序
+        files.sort(key=lambda x: x['upload_time'], reverse=True)
+        
+        return jsonify(files), 200
+    except Exception as e:
+        print(f"获取文件列表失败: {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
 
 @app.route('/api/logs', methods=['GET'])
 def get_logs():
@@ -187,26 +276,111 @@ def get_recent_systems():
         traceback.print_exc()
         return jsonify([])
 
+# 火山引擎API调用功能
+def call_ark_api(messages, model=ARK_MODEL_NAME):
+    """调用火山引擎ARK API，支持文字和图片输入"""
+    try:
+        if not ARK_API_KEY:
+            return "错误：未配置火山引擎ARK API密钥"
+        
+        url = f"{ARK_API_BASE}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {ARK_API_KEY}",
+            "Content-Type": "application/json"
+        }
+        
+        payload = {
+            "model": model,
+            "stream": False,  # 不使用流式输出
+            "messages": messages,
+            "max_tokens": 2048,
+            "temperature": 0.7
+        }
+        
+        print(f"调用火山引擎API: {url}")
+        print(f"模型: {model}")
+        print(f"消息数量: {len(messages)}")
+        
+        response = requests.post(url, headers=headers, json=payload, timeout=30)
+        response.raise_for_status()
+        
+        result = response.json()
+        print(f"火山引擎API响应: {json.dumps(result, ensure_ascii=False)[:200]}...")
+        
+        # 处理响应
+        if result.get('choices') and len(result['choices']) > 0:
+            return result['choices'][0]['message']['content']
+        else:
+            return f"API返回结果格式不正确: {json.dumps(result, ensure_ascii=False)}"
+            
+    except Exception as e:
+        print(f"火山引擎API调用失败: {e}")
+        print(f"错误类型: {type(e).__name__}")
+        import traceback
+        traceback.print_exc()
+        return f"火山引擎API调用出错: {str(e)}"
+
+# 本地模型调用功能
+def call_local_model(messages):
+    """调用本地模型，接口为http://127.0.0.1:1234"""
+    try:
+        url = "http://127.0.0.1:1234/v1/chat/completions"
+        headers = {
+            "Content-Type": "application/json"
+        }
+        
+        payload = {
+            "model": "google/gemma-3-4b",  # 使用示例中的模型名称格式
+            "stream": False,
+            "messages": messages,
+            "max_tokens": -1,  # 使用-1表示无限制
+            "temperature": 0.7
+        }
+        
+        print(f"调用本地模型API: {url}")
+        print(f"消息数量: {len(messages)}")
+        
+        response = requests.post(url, headers=headers, json=payload, timeout=30)
+        response.raise_for_status()
+        
+        result = response.json()
+        print(f"本地模型API响应: {json.dumps(result, ensure_ascii=False)[:200]}...")
+        
+        # 处理响应
+        if result.get('choices') and len(result['choices']) > 0:
+            return result['choices'][0]['message']['content']
+        else:
+            return f"本地模型API返回结果格式不正确: {json.dumps(result, ensure_ascii=False)}"
+            
+    except Exception as e:
+        print(f"本地模型API调用失败: {e}")
+        print(f"错误类型: {type(e).__name__}")
+        import traceback
+        traceback.print_exc()
+        return f"本地模型API调用出错: {str(e)}"
+
 @app.route('/api/analyze-image', methods=['POST'])
 def analyze_image():
-    """处理图片上传和问题输入，调用硅基流动API进行分析"""
+    """处理图片上传和问题输入，调用硅基流动或火山引擎API进行分析"""
     try:
         # 获取请求参数
         mode = request.form.get('mode', 'text')
         question = request.form.get('question')
         ai_background = request.form.get('ai_background', '')
+        ai_model = request.form.get('ai_model', 'siliconflow')
         
         print(f"接收到请求：")
         print(f"  mode: {mode}")
         print(f"  question: {question[:100]}...")
         print(f"  ai_background: {ai_background[:100]}...")
+        print(f"  ai_model: {ai_model}")
         
         # 检查请求中是否包含问题
         if not question:
             return jsonify({'error': '未提供问题'}), 400
         
         # 设置默认AI背景
-        default_background = "你是一名IT系统工程师，擅长解决各种技术问题。"
+        default_background = "你是一名AIT系统工程师，擅长解决各种技术问题。"
         system_prompt = ai_background if ai_background else default_background
         
         print(f"最终使用的系统提示：{system_prompt[:100]}...")
@@ -294,28 +468,61 @@ def analyze_image():
                 "content": user_content
             })
         
-        # 根据模式选择不同的模型
-        if mode == 'image':
-            # 图片模式使用GLM-4.1V-9B-Thinking模型
-            model_name = "THUDM/GLM-4.1V-9B-Thinking"
+        # 根据用户选择的模型调用不同的API
+        if ai_model == 'ark':
+            # 调用火山引擎-文生文API
+            print("使用火山引擎-文生文API进行分析")
+            # 设置火山引擎模型名称
+            model_name = ARK_MODEL_NAME
+            # 火山引擎-文生文API只支持文字模式
+            if mode == 'text':
+                result = call_ark_api(messages)
+            else:
+                # 图片模式下，建议切换到火山引擎-图生文或其他模型
+                result = "火山引擎-文生文API不支持图片模式，建议切换到火山引擎-图生文或硅基流动模型"
+        elif ai_model == 'ark_vision':
+            # 调用火山引擎-图生文API
+            print("使用火山引擎-图生文API进行分析")
+            # 设置火山引擎图生文模型名称
+            model_name = ARK_MODEL_NAME_VISION
+            # 调用火山引擎API，支持文字和图片模式
+            result = call_ark_api(messages, model=model_name)
+        elif ai_model == 'local':
+            # 调用本地模型API
+            print("使用本地模型API进行分析")
+            # 设置本地模型名称
+            model_name = "local-model"
+            # 调用本地模型API
+            if mode == 'text':
+                result = call_local_model(messages)
+            else:
+                # 本地模型可能不支持图片模式，返回提示信息
+                result = "本地模型API当前不支持图片模式，建议切换到文字模式"
         else:
-            # 文字模式使用默认模型
-            model_name = SILICONFLOW_MODEL_NAME
-        
-        # 调用硅基流动API进行分析
-        response = client.chat.completions.create(
-            model=model_name,
-            messages=messages,
-            max_tokens=2048,
-            temperature=0.7
-        )
-        
-        # 提取响应结果
-        if response.choices and len(response.choices) > 0:
-            result = response.choices[0].message.content
-        else:
-            result = "API返回结果为空"
-        print(f"API响应结果: {result}")
+            # 默认调用硅基流动API
+            print("使用硅基流动API进行分析")
+            # 根据模式选择不同的模型
+            if mode == 'image':
+                # 图片模式使用GLM-4.1V-9B-Thinking模型
+                model_name = "THUDM/GLM-4.1V-9B-Thinking"
+            else:
+                # 文字模式使用默认模型
+                model_name = SILICONFLOW_MODEL_NAME
+            
+            # 调用硅基流动API进行分析
+            response = client.chat.completions.create(
+                model=model_name,
+                messages=messages,
+                max_tokens=2048,
+                temperature=0.7
+            )
+            
+            # 提取响应结果
+            if response.choices and len(response.choices) > 0:
+                result = response.choices[0].message.content
+            else:
+                result = "API返回结果为空"
+            print(f"API响应结果: {result}")
         
         # 记录日志到SQLite数据库
         try:

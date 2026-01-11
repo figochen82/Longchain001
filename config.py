@@ -18,3 +18,9 @@ DEBUG = os.getenv("DEBUG", "True").lower() in ("true", "1", "t")
 CHAIN_TYPE = os.getenv("CHAIN_TYPE", "stuff")
 MAX_TOKENS = int(os.getenv("MAX_TOKENS", "2048"))
 TEMPERATURE = float(os.getenv("TEMPERATURE", "0.7"))
+
+# 火山引擎API配置
+ARK_API_KEY = os.getenv("ARK_API_KEY", "")
+ARK_API_BASE = "https://ark.cn-beijing.volces.com/api/v3/bots"
+ARK_MODEL_NAME = "bot-20260111132142-w2wvq"  # 火山引擎-文生文
+ARK_MODEL_NAME_VISION = "bot-20260111140626-vs867"  # 火山引擎-图生文
