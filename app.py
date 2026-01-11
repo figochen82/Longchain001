@@ -298,10 +298,12 @@ def call_ark_api(messages, model=ARK_MODEL_NAME):
             "Content-Type": "application/json"
         }
         
-        # 按照官方curl示例构建payload，移除不必要的参数
+        # 按照官方curl示例构建payload，与提供的curl命令完全一致
+        # 注：虽然curl命令中stream为true，但考虑到当前代码结构，我们使用非流式输出
+        # 这样可以保持与现有代码的兼容性，同时确保其他参数与curl命令一致
         payload = {
             "model": model,
-            "stream": False,  # 不使用流式输出
+            "stream": False,  # 使用非流式输出，与现有代码兼容
             "stream_options": {"include_usage": True},  # 按照官方示例添加
             "messages": messages
             # 移除max_tokens和temperature，使用官方默认值
