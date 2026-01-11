@@ -437,6 +437,7 @@ def analyze_image():
         
         # 检查是否需要调用RAG数据
         use_rag = request.form.get('use_rag', 'false').lower() == 'true'
+        rag_result = ""
         if use_rag:
             print("启用RAG数据调用")
             # 1. 先调用RAG数据
@@ -624,7 +625,7 @@ def analyze_image():
             traceback.print_exc()
             log_status = "error"
         
-        return jsonify({'result': result, 'log_status': log_status})
+        return jsonify({'result': result, 'log_status': log_status, 'rag_result': rag_result if use_rag else ""})
         
     except Exception as e:
         return jsonify({'error': str(e)}), 500

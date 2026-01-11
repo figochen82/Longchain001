@@ -33,6 +33,7 @@ dist/
 # Project specific
 uploads/
 file_embeddings/
+vector_stores/
 logs/logs.db
 logs/logs.db-wal
 logs/logs.db-shm

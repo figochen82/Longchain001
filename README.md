@@ -6,7 +6,7 @@
 ## 技术栈
 - Python 3.9+
 - LangChain 1.2.0
-- 通义千问API / 硅基流动API
+- 通义千问API / 硅基流动API / 火山引擎API
 - python-dotenv
 - pydantic
 - requests
@@ -14,6 +14,9 @@
 - HTML/CSS/JavaScript（前端界面）
 - DOM操作、Fetch API、FormData（前端交互）
 - RESTful API、CORS支持（后端服务）
+- RAG（检索增强生成）
+- Chroma DB（向量数据库）
+- 模型嵌入生成和存储
 
 ## 项目结构
 ```
@@ -24,6 +27,11 @@ Longchain001/
 ├── index.html           # 前端界面，支持图片上传和文字输入
 ├── logs.html            # 日志查询页面，支持按时间范围查询日志
 ├── upload.html          # 文件上传页面，支持上传txt、pdf和md文件
+├── rag_service.py       # RAG服务，实现Chroma向量存储和检索
+├── download_models.py   # 模型文件下载脚本
+├── rag_demo.py          # RAG功能演示脚本
+├── mock_rag_demo.py     # 模拟RAG演示脚本
+├── simple_rag_demo.py   # 简单RAG演示脚本
 ├── models/              # 模型相关代码
 │   ├── qwen_model.py    # 通义千问模型封装
 │   └── siliconflow_model.py  # 硅基流动模型封装（支持工具调用）
@@ -38,11 +46,14 @@ Longchain001/
 │   └── helpers.py       # 辅助函数（数学计算、计时、错误处理等）
 ├── test_tool_usage.py   # 工具调用测试脚本
 ├── test_siliconflow.py  # 硅基流动模型测试脚本
+├── test_rag.txt         # RAG功能测试文本
 ├── requirements.txt     # 依赖包列表
 ├── .env                 # 环境变量配置（API密钥等）
 ├── logs/                # 日志文件目录（SQLite数据库）
 ├── uploads/             # 图片上传文件存储目录
 ├── file_embeddings/     # 文本和PDF文件上传存储目录
+├── vector_stores/       # 向量存储目录（Chroma DB）
+│   └── default/         # 默认向量存储集合
 ├── .gitignore           # Git忽略文件配置
 ├── 开发计划.md          # 开发计划文档
 └── README.md            # 项目说明文档
@@ -156,6 +167,31 @@ python test_tool_usage.py
 - **文件上传**：用于上传txt、pdf和md文件
 - **日志查询**：用于按时间范围查询日志
 
+### 12. RAG（检索增强生成）功能
+实现了完整的RAG系统，支持文档嵌入和检索：
+
+#### RAG功能特点
+- **向量存储**：使用Chroma DB进行文档嵌入和检索
+- **模型选择**：支持多种模型嵌入生成
+- **用户控制**：添加了RAG调用开关，允许用户选择是否使用RAG数据
+- **RAG结果显示**：在图片解析页面显示RAG查询到的相关文档内容
+- **调用顺序优化**：先调用RAG数据，再合并系统提示，最后调用模型API
+
+#### RAG使用说明
+1. 在图片解析页面勾选"调用RAG数据"复选框
+2. 上传图片并输入问题
+3. 点击"提交分析"按钮
+4. 系统会先调用RAG服务获取相关文档内容
+5. RAG相关文档内容会显示在"RAG相关文档内容"区域
+6. 最终的分析结果会显示在"分析结果"区域
+
+#### RAG API服务
+提供RESTful API服务，支持：
+- RAG查询功能
+- 向量存储管理
+- 文档嵌入生成和检索
+- RAG结果返回
+
 ## 前端界面使用说明
 
 ### 主页面（图片解析）
@@ -208,7 +244,7 @@ python test_tool_usage.py
 ## 扩展建议
 
 1. 添加更多大模型支持（如GPT、Claude等）
-2. 实现RAG（检索增强生成）功能
+2. ✅ 实现RAG（检索增强生成）功能（已完成）
 3. 开发更多自定义工具（如天气查询、文件操作、网络请求等）
 4. 优化前端界面，添加更多交互功能
 5. 实现用户认证和多用户支持
@@ -224,6 +260,9 @@ python test_tool_usage.py
 6. 图片解析功能需要使用支持多模态的模型
 7. 大文件上传可能会消耗较多时间和资源
 8. 日志文件会不断增大，建议定期清理或归档
+9. RAG功能需要向量数据库支持，首次使用会自动初始化
+10. 向量存储文件会不断增大，建议定期清理或优化
+11. RAG查询结果质量取决于文档质量和嵌入模型性能
 
 ## 许可证
 
