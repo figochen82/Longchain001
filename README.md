@@ -3,20 +3,33 @@
 ## 项目简介
 本项目展示了如何使用LangChain框架调用多种大模型（通义千问、硅基流动等），实现智能问答、技术支持、创意写作、多轮对话、**自定义工具调用**和**图片解析到文字**功能。支持单/多图片上传（最多9张），自动切换模型，提供直观的前端界面。
 
+最新功能：
+- ✅ 完整的RAG（检索增强生成）功能，使用真实嵌入模型
+- ✅ 支持多种嵌入模型，包括bge-base-zh-v1.5、all-MiniLM-L6-v2等
+- ✅ Chroma DB向量数据库集成，支持文档嵌入和相似性搜索
+- ✅ 真实嵌入模型加载和使用，支持从HF Mirror下载模型
+- ✅ 模拟嵌入模型作为备选，确保系统稳定性
+- ✅ 文件上传和向量存储管理
+
 ## 技术栈
 - Python 3.9+
-- LangChain 1.2.0
+- LangChain 1.2.0+ / LangChain Community
 - 通义千问API / 硅基流动API / 火山引擎API
 - python-dotenv
 - pydantic
 - requests
 - Flask（Web服务器）
+- flask-cors（跨域支持）
+- pillow（图片处理）
 - HTML/CSS/JavaScript（前端界面）
 - DOM操作、Fetch API、FormData（前端交互）
 - RESTful API、CORS支持（后端服务）
 - RAG（检索增强生成）
 - Chroma DB（向量数据库）
+- sentence-transformers（嵌入模型）
 - 模型嵌入生成和存储
+- bge-base-zh-v1.5（中文优化嵌入模型）
+- all-MiniLM-L6-v2（轻量级嵌入模型）
 
 ## 项目结构
 ```
@@ -28,6 +41,11 @@ Longchain001/
 ├── logs.html            # 日志查询页面，支持按时间范围查询日志
 ├── upload.html          # 文件上传页面，支持上传txt、pdf和md文件
 ├── rag_service.py       # RAG服务，实现Chroma向量存储和检索
+├── real_embedding_model.py  # 真实嵌入模型实现，支持多种模型
+├── show_vector_db.py    # 向量数据库查看工具
+├── test_embedding.py    # 嵌入模型测试脚本
+├── test_vector_store.py # 向量存储测试脚本
+├── test_rag_function.py # RAG功能测试脚本
 ├── download_models.py   # 模型文件下载脚本
 ├── rag_demo.py          # RAG功能演示脚本
 ├── mock_rag_demo.py     # 模拟RAG演示脚本
@@ -52,6 +70,7 @@ Longchain001/
 ├── logs/                # 日志文件目录（SQLite数据库）
 ├── uploads/             # 图片上传文件存储目录
 ├── file_embeddings/     # 文本和PDF文件上传存储目录
+├── model_cache/         # 模型文件缓存目录，存储下载的嵌入模型
 ├── vector_stores/       # 向量存储目录（Chroma DB）
 │   └── default/         # 默认向量存储集合
 ├── .gitignore           # Git忽略文件配置

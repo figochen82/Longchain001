@@ -44,26 +44,42 @@ class RealEmbeddingModel:
         self.dimensions = self.model_dimensions.get(model_name, 768)  # 默认使用中文模型维度
         
         try:
-            # 设置环境变量跳过SSL验证，适合国内网络
-            os.environ['CURL_CA_BUNDLE'] = ''
-            os.environ['HF_HUB_OFFLINE'] = '0'  # 允许在线下载
+            # 设置环境变量，允许访问本地缓存
+            os.environ['HF_HUB_OFFLINE'] = '1'  # 强制离线模式
             os.environ['HF_HUB_CACHE'] = './model_cache'  # 设置本地缓存目录
             
             # 尝试导入sentence-transformers
             from sentence_transformers import SentenceTransformer
             
-            print(f"   正在从HuggingFace下载或加载模型: {model_name}")
-            print(f"   模型缓存目录: {os.environ['HF_HUB_CACHE']}")
+            # 检查本地模型文件路径
+            local_model_path = None
+            if model_name == 'bge-base-zh-v1.5':
+                # 直接使用本地模型文件路径
+                local_model_path = './model_cache/models--BAAI--bge-base-zh-v1.5/snapshots/f03589ceff5aac7111bd60cfc7d497ca17ecac65'
+                print(f"   正在使用本地模型路径加载模型: {local_model_path}")
             
-            # 尝试加载模型
-            self.model = SentenceTransformer(
-                model_name,
-                cache_folder='./model_cache',  # 设置本地缓存目录
-                trust_remote_code=True,
-                device='cpu',  # 确保在CPU上运行
-                local_files_only=False,  # 允许在线下载
-                use_auth_token=None  # 不需要认证令牌
-            )
+            if local_model_path and os.path.exists(local_model_path):
+                # 从本地文件路径加载模型
+                self.model = SentenceTransformer(
+                    local_model_path,
+                    trust_remote_code=True,
+                    device='cpu',  # 确保在CPU上运行
+                    local_files_only=True,  # 只使用本地文件，不在线下载
+                    use_auth_token=None  # 不需要认证令牌
+                )
+            else:
+                # 尝试使用模型名称加载
+                print(f"   正在从本地缓存加载模型: {model_name}")
+                print(f"   模型缓存目录: {os.environ['HF_HUB_CACHE']}")
+                
+                self.model = SentenceTransformer(
+                    model_name,
+                    cache_folder='./model_cache',  # 设置本地缓存目录
+                    trust_remote_code=True,
+                    device='cpu',  # 确保在CPU上运行
+                    local_files_only=True,  # 只使用本地文件，不在线下载
+                    use_auth_token=None  # 不需要认证令牌
+                )
             
             # 验证模型维度
             actual_dimensions = self.model.get_sentence_embedding_dimension()
