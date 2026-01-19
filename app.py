@@ -7,7 +7,8 @@ import io
 from openai import OpenAI
 from config import (
     SILICONFLOW_API_KEY, SILICONFLOW_API_BASE, SILICONFLOW_MODEL_NAME,
-    ARK_API_KEY, ARK_API_BASE, ARK_MODEL_NAME, ARK_MODEL_NAME_VISION
+    ARK_API_KEY, ARK_API_BASE, ARK_MODEL_NAME, ARK_MODEL_NAME_VISION,
+    DIFY_API_KEY, DIFY_API_BASE, DIFY_CHAT_ENDPOINT
 )
 import json
 from datetime import datetime
@@ -16,6 +17,12 @@ import requests
 
 # 导入RAG服务
 from rag_service import rag_service
+
+# 测试dify API连接
+print("=== 测试dify API连接 ===")
+print(f"API密钥: {DIFY_API_KEY}")
+print(f"API基础URL: {DIFY_API_BASE}")
+print(f"API端点: {DIFY_CHAT_ENDPOINT}")
 
 # 创建Flask应用实例
 app = Flask(__name__)
@@ -35,6 +42,120 @@ os.makedirs(FILE_EMBEDDINGS_FOLDER, exist_ok=True)
 # 设置数据库路径
 DB_PATH = os.path.join('logs', 'logs.db')
 os.makedirs('logs', exist_ok=True)
+
+# 测试dify API连接的路由
+@app.route('/api/test-dify', methods=['GET'])
+def test_dify_api():
+    """测试dify API连接"""
+    try:
+        print("=== 开始测试dify API连接 ===")
+        
+        # 构建完整URL
+        url = f"{DIFY_API_BASE}{DIFY_CHAT_ENDPOINT}"
+        
+        # 设置请求头
+        headers = {
+            "Authorization": f"Bearer {DIFY_API_KEY}",
+            "Content-Type": "application/json"
+        }
+        
+        # 构建测试请求体
+        payload = {
+            "inputs": {},
+            "query": "Hello, this is a test message",
+            "response_mode": "streaming",
+            "conversation_id": "",
+            "user": "test-user-001",
+            "files": []
+        }
+        
+        print(f"测试URL: {url}")
+        print(f"请求头: {headers}")
+        print(f"请求体: {json.dumps(payload, ensure_ascii=False)}")
+        
+        # 发送测试请求，设置较短的超时时间
+        response = requests.post(url, headers=headers, json=payload, timeout=30, stream=True)
+        
+        print(f"HTTP状态码: {response.status_code}")
+        
+        # 解析流式响应
+        result = {
+            'events': [],
+            'messages': [],
+            'answer': ''
+        }
+        
+        # 处理流式响应
+        for line in response.iter_lines():
+            if line:
+                line = line.decode('utf-8')
+                print(f"响应行: {line}")
+                
+                # 检查是否是data行
+                if line.startswith('data: '):
+                    data = line[6:].strip()
+                    try:
+                        event_data = json.loads(data)
+                        result['events'].append(event_data)
+                        
+                        # 提取消息内容
+                        if event_data['event'] == 'message':
+                            answer_part = event_data.get('data', {}).get('answer', '')
+                            if answer_part:
+                                result['messages'].append(answer_part)
+                                result['answer'] += answer_part
+                    except json.JSONDecodeError as e:
+                        print(f"解析JSON失败: {e}")
+        
+        print("=== dify API测试结果 ===")
+        print(f"连接状态: {'成功' if response.status_code == 200 else '失败'}")
+        print(f"事件数量: {len(result['events'])}")
+        print(f"消息内容: {result['answer']}")
+        
+        return jsonify({
+            'status': 'success' if response.status_code == 200 else 'error',
+            'status_code': response.status_code,
+            'response': result
+        })
+        
+    except requests.exceptions.ReadTimeout as e:
+        print(f"测试dify API失败: 请求超时")
+        print(f"错误信息: {str(e)}")
+        return jsonify({
+            'status': 'error',
+            'message': f'请求超时: {str(e)}'
+        }), 500
+        
+    except requests.exceptions.ConnectionError as e:
+        print(f"测试dify API失败: 连接失败")
+        print(f"错误信息: {str(e)}")
+        return jsonify({
+            'status': 'error',
+            'message': f'连接失败: {str(e)}'
+        }), 500
+        
+    except requests.exceptions.HTTPError as e:
+        print(f"测试dify API失败: HTTP错误")
+        print(f"错误信息: {str(e)}")
+        return jsonify({
+            'status': 'error',
+            'status_code': e.response.status_code,
+            'message': f'HTTP错误: {str(e)}',
+            'response': e.response.text
+        }), 500
+        
+    except Exception as e:
+        print(f"测试dify API失败: 其他错误")
+        print(f"错误类型: {type(e).__name__}")
+        print(f"错误信息: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({
+            'status': 'error',
+            'message': f'其他错误: {str(e)}'
+        }), 500
+    finally:
+        print("=== dify API测试结束 ===")
 
 # 初始化SQLite数据库
 def init_db():
@@ -323,7 +444,7 @@ def call_ark_api(messages, model=ARK_MODEL_NAME):
         response = None
         for attempt in range(max_retries + 1):
             try:
-                response = requests.post(url, headers=headers, json=payload, timeout=60)  # 增加超时到60秒
+                response = requests.post(url, headers=headers, json=payload, timeout=120)  # 增加超时到120秒
                 response.raise_for_status()
                 print(f"第 {attempt + 1} 次请求成功")
                 break
@@ -373,6 +494,168 @@ def call_ark_api(messages, model=ARK_MODEL_NAME):
         import traceback
         traceback.print_exc()
         return f"火山引擎API调用出错: {str(e)}"
+
+# dify API调用功能
+def call_dify_api(messages):
+    """调用dify API，支持文字和图片输入"""
+    try:
+        if not DIFY_API_KEY:
+            return "错误：未配置dify API密钥"
+        
+        # 构建完整URL
+        url = f"{DIFY_API_BASE}{DIFY_CHAT_ENDPOINT}"
+        
+        # 设置请求头
+        headers = {
+            "Authorization": f"Bearer {DIFY_API_KEY}",
+            "Content-Type": "application/json"
+        }
+        
+        # 处理messages，提取query
+        # 假设最后一条消息是用户的问题
+        user_query = ""
+        for msg in messages:
+            if msg["role"] == "user":
+                user_query = msg["content"]
+        
+        if not user_query:
+            return "错误：未提取到用户问题"
+        
+        # 处理图片（如果有）
+        files = []
+        # 检查是否有图片URL
+        for msg in messages:
+            if isinstance(msg["content"], list):
+                for content_part in msg["content"]:
+                    if content_part["type"] == "image_url":
+                        image_url = content_part["image_url"]["url"]
+                        files.append({
+                            "type": "image",
+                            "transfer_method": "remote_url",
+                            "url": image_url
+                        })
+        
+        # 构建请求体
+        payload = {
+            "inputs": {},
+            "query": user_query,
+            "response_mode": "streaming",  # 使用streaming响应模式
+            "conversation_id": "",
+            "user": "abc-123",
+            "files": files
+        }
+        
+        print(f"调用dify API: {url}")
+        print(f"用户问题: {user_query[:100]}...")
+        print(f"图片数量: {len(files)}")
+        print(f"请求头: {headers}")
+        print(f"请求体: {json.dumps(payload, ensure_ascii=False)[:500]}...")
+        
+        # 增加超时时间到120秒，并添加重试机制
+        import time
+        max_retries = 2
+        retry_delay = 5
+        
+        response = None
+        full_answer = ""
+        
+        for attempt in range(max_retries + 1):
+            try:
+                # 发送流式请求
+                response = requests.post(url, headers=headers, json=payload, timeout=120, stream=True)
+                response.raise_for_status()
+                print(f"第 {attempt + 1} 次请求成功")
+                
+                # 处理流式响应
+                events = []
+                for line in response.iter_lines():
+                    if line:
+                        line = line.decode('utf-8')
+                        print(f"响应行: {line}")
+                        
+                        # 检查是否是data行
+                        if line.startswith('data: '):
+                            data = line[6:].strip()
+                            try:
+                                event_data = json.loads(data)
+                                events.append(event_data)
+                                
+                                # 提取消息内容
+                                if event_data['event'] == 'message':
+                                    answer_part = event_data.get('answer', '')
+                                    if answer_part:
+                                        full_answer += answer_part
+                                # 检查是否是消息结束事件
+                                elif event_data['event'] == 'message_end':
+                                    break
+                            except json.JSONDecodeError as e:
+                                print(f"解析JSON失败: {e}")
+                
+                # 如果成功获取到回答，跳出循环
+                if full_answer:
+                    break
+                    
+            except requests.exceptions.ReadTimeout as e:
+                if attempt < max_retries:
+                    print(f"第 {attempt + 1} 次请求超时，{retry_delay} 秒后重试...")
+                    time.sleep(retry_delay)
+                    retry_delay *= 2  # 指数退避
+                else:
+                    print(f"所有重试均失败，请求超时")
+                    raise e
+            except requests.exceptions.RequestException as e:
+                print(f"第 {attempt + 1} 次请求失败: {e}")
+                if attempt < max_retries:
+                    print(f"{retry_delay} 秒后重试...")
+                    time.sleep(retry_delay)
+                    retry_delay *= 2
+                else:
+                    raise e
+        
+        # 如果没有获取到完整回答，尝试从响应中提取
+        if not full_answer and response:
+            try:
+                # 尝试将整个响应作为JSON解析
+                response_content = response.content.decode('utf-8')
+                if response_content.strip() and not response_content.startswith('data: '):
+                    result = json.loads(response_content)
+                    print(f"dify API响应: {json.dumps(result, ensure_ascii=False)[:500]}...")
+                    
+                    # 根据dify API响应格式提取结果
+                    if result.get("answer"):
+                        full_answer = result["answer"]
+                    elif result.get("choices") and len(result["choices"]) > 0:
+                        full_answer = result["choices"][0].get("message", {}).get("content", "")
+                    elif result.get("message"):
+                        full_answer = result["message"]
+            except json.JSONDecodeError as e:
+                print(f"解析JSON失败: {e}")
+        
+        if full_answer:
+            print(f"dify API响应: {full_answer[:500]}...")
+            return full_answer
+        else:
+            return f"API返回结果格式不正确: 未获取到有效回答"
+            
+    except requests.exceptions.ReadTimeout:
+        return f"dify API调用出错: 请求超时（已重试{max_retries}次）"
+    except requests.exceptions.ConnectionError:
+        return f"dify API调用出错: 连接失败，请检查网络连接"
+    except requests.exceptions.HTTPError as e:
+        error_msg = f"HTTP错误: {e.response.status_code}"
+        if e.response.content:
+            try:
+                error_data = e.response.json()
+                error_msg += f": {error_data.get('error', {}).get('message', str(error_data))}"
+            except:
+                error_msg += f": {e.response.text}"
+        return f"dify API调用出错: {error_msg}"
+    except Exception as e:
+        print(f"dify API调用失败: {e}")
+        print(f"错误类型: {type(e).__name__}")
+        import traceback
+        traceback.print_exc()
+        return f"dify API调用出错: {str(e)}"
 
 # 本地模型调用功能
 def call_local_model(messages):
@@ -452,6 +735,9 @@ def analyze_image():
                     print(f"RAG上下文长度: {len(rag_result)} 字符")
                     # 更新系统提示，添加RAG上下文
                     system_prompt = f"{system_prompt}\n\n基于以下相关文档内容回答问题：\n\n{rag_result}"
+            except ImportError as rag_error:
+                print(f"RAG功能未安装或已禁用: {rag_error}")
+                # 继续执行，不影响正常流程
             except Exception as rag_error:
                 print(f"RAG调用失败: {rag_error}")
                 # 继续执行，不影响正常流程
@@ -568,6 +854,11 @@ def analyze_image():
             else:
                 # 本地模型可能不支持图片模式，返回提示信息
                 result = "本地模型API当前不支持图片模式，建议切换到文字模式"
+        elif ai_model == 'dify':
+            # 调用dify API
+            print("使用dify API进行分析")
+            # 调用dify API，支持文字和图片模式
+            result = call_dify_api(messages)
         else:
             # 默认调用硅基流动API
             print("使用硅基流动API进行分析")
@@ -634,42 +925,9 @@ def analyze_image():
 
 @app.route('/api/rag-query', methods=['POST'])
 def rag_query():
-    """处理RAG查询"""
+    """RAG查询端点 - 已禁用"""
     try:
-        # 获取查询参数
-        query = request.json.get('query')
-        collection_name = request.json.get('collection_name', 'default')
-        k = request.json.get('k', 4)
-        
-        if not query:
-            return jsonify({'error': '未提供查询内容'}), 400
-        
-        print(f"接收到RAG查询: {query[:100]}...")
-        print(f"使用的向量存储集合: {collection_name}")
-        print(f"返回结果数量: {k}")
-        
-        # 执行RAG查询
-        results = rag_service.similarity_search(query, collection_name, k=k)
-        
-        # 处理结果
-        formatted_results = []
-        for i, result in enumerate(results):
-            formatted_results.append({
-                'id': i + 1,
-                'content': result.page_content,
-                'metadata': result.metadata
-            })
-        
-        # 获取RAG上下文，用于后续生成回答
-        rag_context = rag_service.get_rag_context(query, collection_name, k=k)
-        
-        return jsonify({
-            'success': True,
-            'query': query,
-            'results': formatted_results,
-            'rag_context': rag_context,
-            'collection_name': collection_name
-        }), 200
+        return jsonify({'error': 'RAG功能暂时禁用'}), 503
     except Exception as e:
         print(f"RAG查询失败: {e}")
         import traceback
@@ -678,13 +936,9 @@ def rag_query():
 
 @app.route('/api/rag-collections', methods=['GET'])
 def rag_collections():
-    """获取所有向量存储集合"""
+    """获取所有向量存储集合 - 已禁用"""
     try:
-        collections = rag_service.list_collections()
-        return jsonify({
-            'success': True,
-            'collections': collections
-        }), 200
+        return jsonify({'error': 'RAG功能暂时禁用'}), 503
     except Exception as e:
         print(f"获取向量存储集合失败: {e}")
         import traceback

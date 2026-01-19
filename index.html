@@ -229,15 +229,49 @@
             border: 1px solid #e9ecef;
         }
         
+        .result-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        
         .result-title {
             font-weight: bold;
             margin-bottom: 10px;
             color: #495057;
         }
         
+        .copy-btn {
+            background-color: #3498db;
+            color: white;
+            border: none;
+            padding: 5px 12px;
+            font-size: 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.3s ease;
+        }
+        
+        .copy-btn:hover {
+            background-color: #2980b9;
+        }
+        
+        .copy-btn:active {
+            background-color: #1a5276;
+        }
+        
+        .copy-btn.copied {
+            background-color: #27ae60;
+        }
+        
         #result {
             white-space: pre-wrap;
             word-wrap: break-word;
+            padding: 10px;
+            background-color: white;
+            border-radius: 4px;
+            border: 1px solid #ddd;
         }
         
         .loading {
@@ -382,6 +416,7 @@
                 <option value="ark">火山引擎-文生文</option>
                 <option value="ark_vision">火山引擎-图生文</option>
                 <option value="local">本地模型</option>
+                <option value="dify">dify</option>
             </select>
         </div>
         
@@ -412,7 +447,10 @@
         </div>
         
         <div class="result-section">
-            <div class="result-title">分析结果：</div>
+            <div class="result-header">
+                <div class="result-title">分析结果：</div>
+                <button class="copy-btn" id="copyResultBtn">复制</button>
+            </div>
             <div id="result"></div>
         </div>
         
@@ -440,6 +478,7 @@
         const submitBtn = document.getElementById('submitBtn');
         const loading = document.getElementById('loading');
         const result = document.getElementById('result');
+        const copyResultBtn = document.getElementById('copyResultBtn');
         const ragResultSection = document.getElementById('ragResultSection');
         const ragResult = document.getElementById('ragResult');
         const modeButtons = document.querySelectorAll('.mode-btn');
@@ -825,6 +864,59 @@
                 });
             });
         }
+        
+        // 复制分析结果功能
+        copyResultBtn.addEventListener('click', async () => {
+            const textToCopy = result.textContent;
+            
+            if (!textToCopy) {
+                alert('没有内容可以复制');
+                return;
+            }
+            
+            try {
+                await navigator.clipboard.writeText(textToCopy);
+                
+                // 显示复制成功状态
+                copyResultBtn.textContent = '已复制';
+                copyResultBtn.classList.add('copied');
+                
+                // 2秒后恢复按钮状态
+                setTimeout(() => {
+                    copyResultBtn.textContent = '复制';
+                    copyResultBtn.classList.remove('copied');
+                }, 2000);
+            } catch (err) {
+                console.error('复制失败:', err);
+                
+                // 降级方案：使用传统方法复制
+                const textarea = document.createElement('textarea');
+                textarea.value = textToCopy;
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.select();
+                
+                try {
+                    document.execCommand('copy');
+                    
+                    // 显示复制成功状态
+                    copyResultBtn.textContent = '已复制';
+                    copyResultBtn.classList.add('copied');
+                    
+                    // 2秒后恢复按钮状态
+                    setTimeout(() => {
+                        copyResultBtn.textContent = '复制';
+                        copyResultBtn.classList.remove('copied');
+                    }, 2000);
+                } catch (fallbackErr) {
+                    console.error('降级复制也失败:', fallbackErr);
+                    alert('复制失败，请手动选择文本复制');
+                } finally {
+                    document.body.removeChild(textarea);
+                }
+            }
+        });
     </script>
 </body>
 </html>

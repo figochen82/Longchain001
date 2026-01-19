@@ -24,3 +24,8 @@ ARK_API_KEY = os.getenv("ARK_API_KEY", "")
 ARK_API_BASE = "https://ark.cn-beijing.volces.com/api/v3/bots"
 ARK_MODEL_NAME = "bot-20260111132142-w2wvq"  # 火山引擎-文生文
 ARK_MODEL_NAME_VISION = "bot-20260111140626-vs867"  # 火山引擎-图生文
+
+# dify API配置
+DIFY_API_KEY = "app-CPtqghnkZJeLpqT8KudYoxB6"
+DIFY_API_BASE = "http://cnshasds1000.sha.cn.corp/v1"
+DIFY_CHAT_ENDPOINT = "/chat-messages"
